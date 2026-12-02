@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Личный список задач с сохранением в браузере.">
+  <meta name="description" content="Личный список задач с приоритетами и календарём на неделю и месяц.">
   <meta name="theme-color" content="#f6f5f9">
   <title>Список задач</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=2">
+  <script src="./app.js?v=2" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -18,18 +18,66 @@
     <main>
       <section class="hero" aria-labelledby="page-title">
         <h1 id="page-title">Мои задачи</h1>
-        <p>Записывайте дела и отмечайте выполненное.</p>
+        <p>Планируйте дела на неделю и месяц.</p>
         <div class="hero-decoration" aria-hidden="true"><i></i><i></i><i></i></div>
+      </section>
+
+      <section class="panel calendar" aria-labelledby="calendar-title">
+        <div class="calendar-header">
+          <h2 id="calendar-title">Календарь</h2>
+          <div class="segmented" role="group" aria-label="Вид календаря">
+            <button type="button" data-calendar-view="week" aria-pressed="true">Неделя</button>
+            <button type="button" data-calendar-view="month" aria-pressed="false">Месяц</button>
+          </div>
+        </div>
+        <div class="calendar-toolbar">
+          <h3 id="period-label" aria-live="polite"></h3>
+          <div class="calendar-nav">
+            <button type="button" id="previous-period" class="calendar-step" aria-label="Предыдущая неделя">‹</button>
+            <button type="button" id="calendar-today">Сегодня</button>
+            <button type="button" id="next-period" class="calendar-step" aria-label="Следующая неделя">›</button>
+          </div>
+        </div>
+        <div class="weekdays" aria-hidden="true">
+          <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+        </div>
+        <div id="calendar-days" class="calendar-days" aria-label="Дни" role="group"></div>
+        <section class="agenda" aria-labelledby="agenda-title">
+          <div class="agenda-header">
+            <h3 id="agenda-title" aria-live="polite"></h3>
+            <button type="button" id="add-on-day">Добавить на этот день</button>
+          </div>
+          <p id="agenda-empty">На этот день задач нет.</p>
+          <ul id="agenda-list" class="agenda-list" hidden></ul>
+        </section>
       </section>
 
       <div class="layout">
         <section class="panel tasks" aria-labelledby="tasks-title">
           <h2 id="tasks-title">Задачи</h2>
           <form id="task-form" novalidate>
-            <label class="sr-only" for="task-input">Новая задача</label>
-            <input id="task-input" name="task" type="text" placeholder="Например, прочитать главу" maxlength="160" autocomplete="off" required aria-describedby="input-error">
+            <div class="field title-field">
+              <label for="task-input">Новая задача</label>
+              <input id="task-input" name="task" type="text" placeholder="Например, отправить отчёт" maxlength="160" autocomplete="off" required aria-describedby="input-error">
+            </div>
+            <div class="field">
+              <label for="task-priority">Срочность</label>
+              <select id="task-priority" name="priority">
+                <option value="none">Без приоритета</option>
+                <option value="low">Низкий</option>
+                <option value="high">Высокий</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="task-date">Дата</label>
+              <input id="task-date" name="date" type="date" max="9999-12-31" aria-describedby="input-error">
+            </div>
+            <div class="field">
+              <label for="task-time">Время</label>
+              <input id="task-time" name="time" type="time" aria-describedby="input-error">
+            </div>
             <button type="submit" class="add"><span aria-hidden="true">+</span> Добавить</button>
-            <p class="input-error" id="input-error" hidden>Введите название задачи.</p>
+            <p class="input-error" id="input-error" hidden></p>
           </form>
 
           <div class="filters" role="group" aria-label="Фильтр задач">
@@ -38,7 +86,12 @@
             <button type="button" data-filter="done" aria-pressed="false">Выполненные</button>
           </div>
 
-          <ul id="task-list" class="list" aria-label="Задачи" hidden></ul>
+          <table id="task-table" class="task-table" aria-label="Список задач" hidden>
+            <thead>
+              <tr><th scope="col">Задача</th><th scope="col">Срочность</th><th scope="col">Срок</th><th scope="col"><span class="sr-only">Действия</span></th></tr>
+            </thead>
+            <tbody id="task-list"></tbody>
+          </table>
           <div id="empty" class="empty">
             <span class="empty-icon" aria-hidden="true"></span>
             <p id="empty-title">Задач пока нет</p>
