@@ -1,8 +1,15 @@
 "use strict";
 
 const storageKey = "simple-todo.tasks.v1";
+const groupsKey = "simple-todo.groups.v1";
 const form = document.querySelector("#task-form");
 const input = document.querySelector("#task-input");
+const groupInput = document.querySelector("#task-group");
+const groupFilters = document.querySelector("#group-filters");
+const groupForm = document.querySelector("#group-form");
+const groupNameInput = document.querySelector("#group-name");
+const groupError = document.querySelector("#group-error");
+const newGroupButton = document.querySelector("#new-group");
 const priorityInput = document.querySelector("#task-priority");
 const dateInput = document.querySelector("#task-date");
 const timeInput = document.querySelector("#task-time");
@@ -27,7 +34,11 @@ const nextPeriod = document.querySelector("#next-period");
 const agendaTitle = document.querySelector("#agenda-title");
 const agendaEmpty = document.querySelector("#agenda-empty");
 const agendaList = document.querySelector("#agenda-list");
+const upcomingPeriod = document.querySelector("#upcoming-period");
+const upcomingEmpty = document.querySelector("#upcoming-empty");
+const upcomingList = document.querySelector("#upcoming-list");
 
+const defaultGroups = new Map([["home", "Дом"], ["study", "Учёба"], ["work", "Работа"]]);
 const priorityLabels = { none: "Без приоритета", low: "Низкий", high: "Высокий" };
 const fullDayFormat = new Intl.DateTimeFormat("ru-RU", {
   weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
@@ -51,7 +62,10 @@ const emptyMessages = {
   done: ["Выполненных задач пока нет", "Отметьте задачу галочкой, чтобы увидеть её здесь."],
 };
 
+const storageErrors = new Set();
+const groups = loadGroups();
 let tasks = loadTasks();
+let activeGroup = "all";
 let activeFilter = "all";
 let calendarView = "week";
 let selectedDate = today();
@@ -106,6 +120,25 @@ function displayDate(text) {
   return text[0].toLocaleUpperCase("ru-RU") + text.slice(1);
 }
 
+function loadGroups() {
+  const savedGroups = new Map(defaultGroups);
+  try {
+    const saved = JSON.parse(localStorage.getItem(groupsKey));
+    if (!Array.isArray(saved)) return savedGroups;
+    for (const pair of saved) {
+      if (!Array.isArray(pair)) continue;
+      const [id, name] = pair;
+      if (typeof id === "string" && id && id !== "all" && !savedGroups.has(id)
+          && typeof name === "string" && name.trim() && name.length <= 32) {
+        savedGroups.set(id, name);
+      }
+    }
+  } catch {
+    showStorageError(groupsKey);
+  }
+  return savedGroups;
+}
+
 function loadTasks() {
   try {
     const saved = localStorage.getItem(storageKey);
@@ -117,40 +150,134 @@ function loadTasks() {
     return parsed.filter((task) =>
       task && typeof task.id === "string" && typeof task.title === "string"
       && task.title.trim() && typeof task.done === "boolean"
-    ).map(({ id, title, done, priority, date, time }) => {
+    ).map(({ id, title, done, priority, date, time, group }) => {
       const savedDate = parseDate(date) ? date : "";
       return {
         id, title, done,
+        group: groups.has(group) ? group : "",
         priority: Object.hasOwn(priorityLabels, priority) ? priority : "none",
         date: savedDate,
         time: savedDate && validTime(time) ? time : "",
       };
     });
   } catch {
-    showStorageError();
+    showStorageError(storageKey);
     return [];
   }
 }
 
-function showStorageError() {
+function showStorageError(key) {
+  storageErrors.add(key);
   storageNote.classList.add("has-error");
   storageNote.textContent = "Хранилище недоступно. Изменения могут пропасть после обновления.";
 }
 
-function saveTasks() {
+function saveItems(key, items) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(tasks));
-    if (storageNote.classList.contains("has-error")) {
+    localStorage.setItem(key, JSON.stringify(items));
+    storageErrors.delete(key);
+    if (!storageErrors.size && storageNote.classList.contains("has-error")) {
       storageNote.classList.remove("has-error");
       storageNote.textContent = "Задачи сохраняются в этом браузере.";
     }
   } catch {
-    showStorageError();
+    showStorageError(key);
   }
+}
+
+function saveTasks() {
+  saveItems(storageKey, tasks);
+}
+
+function populateGroups(select, value) {
+  select.replaceChildren(new Option("Без группы", ""));
+  for (const [id, name] of groups) select.add(new Option(name, id));
+  select.value = value;
+}
+
+function renderGroupFilters() {
+  const filters = [["all", "Все задачи"], ["", "Без группы"], ...groups];
+  groupFilters.replaceChildren(...filters.map(([id, name]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "group-filter";
+    button.dataset.group = id;
+    button.textContent = name;
+    button.addEventListener("click", () => selectGroup(id));
+    return button;
+  }));
+}
+
+function selectGroup(id) {
+  activeGroup = id;
+  activeFilter = "all";
+  groupInput.value = id === "all" ? "" : id;
+  renderTasks();
+}
+
+function clearGroupError() {
+  groupError.hidden = true;
+  groupNameInput.removeAttribute("aria-invalid");
+}
+
+function closeGroupForm() {
+  groupForm.hidden = true;
+  newGroupButton.setAttribute("aria-expanded", "false");
+  groupForm.reset();
+  clearGroupError();
+}
+
+function createId() {
+  return globalThis.crypto?.randomUUID?.() ?? (Date.now() + "-" + Math.random());
+}
+
+newGroupButton.addEventListener("click", () => {
+  if (!groupForm.hidden) {
+    closeGroupForm();
+    return;
+  }
+  groupForm.hidden = false;
+  newGroupButton.setAttribute("aria-expanded", "true");
+  groupNameInput.focus();
+});
+
+document.querySelector("#cancel-group").addEventListener("click", () => {
+  closeGroupForm();
+  newGroupButton.focus();
+});
+
+groupNameInput.addEventListener("input", clearGroupError);
+groupForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = groupNameInput.value.trim().replace(/\s+/g, " ").normalize("NFC");
+  const names = ["Все задачи", "Без группы", ...groups.values()];
+  const duplicate = names.some((label) => label.toLocaleLowerCase("ru-RU") === name.toLocaleLowerCase("ru-RU"));
+  if (!name || name.length > 32 || duplicate) {
+    groupError.textContent = duplicate ? "Группа с таким названием уже есть." : "Введите название от 1 до 32 символов.";
+    groupError.hidden = false;
+    groupNameInput.setAttribute("aria-invalid", "true");
+    groupNameInput.focus();
+    return;
+  }
+
+  const id = createId();
+  groups.set(id, name);
+  saveItems(groupsKey, [...groups].filter(([key]) => !defaultGroups.has(key)));
+  closeGroupForm();
+  populateGroups(groupInput, id);
+  renderGroupFilters();
+  selectGroup(id);
+  currentGroupButton().focus();
+  announcement.textContent = "Группа создана.";
+});
+
+function currentGroupButton() {
+  return [...groupFilters.children].find((button) => button.dataset.group === activeGroup);
 }
 
 function renderTasks() {
   const visible = tasks.filter((task) => {
+    if (activeGroup !== "all" && task.group !== activeGroup) return false;
     if (activeFilter === "active") return !task.done;
     if (activeFilter === "done") return task.done;
     return true;
@@ -160,7 +287,13 @@ function renderTasks() {
   taskTable.hidden = visible.length === 0;
   empty.hidden = visible.length > 0;
   [emptyTitle.textContent, emptyDescription.textContent] = emptyMessages[activeFilter];
+  if (activeGroup !== "all" && activeFilter === "all") {
+    emptyTitle.textContent = activeGroup ? "В этой группе пока нет задач" : "Задач без группы пока нет";
+  }
 
+  for (const button of groupFilters.children) {
+    button.setAttribute("aria-pressed", String(button.dataset.group === activeGroup));
+  }
   for (const button of filters) {
     button.setAttribute("aria-pressed", String(button.dataset.filter === activeFilter));
   }
@@ -192,7 +325,18 @@ function createTaskRow(task, index) {
   const title = document.createElement("span");
   title.textContent = task.title;
   label.append(checkbox, title);
-  row.insertCell().append(label);
+  const group = document.createElement("select");
+  group.className = "task-group";
+  group.setAttribute("aria-label", "Группа задачи «" + task.title + "»");
+  populateGroups(group, task.group);
+  group.addEventListener("change", () => {
+    task.group = group.value;
+    saveTasks();
+    render();
+    focusTaskControl(index, "select", currentGroupButton());
+    announcement.textContent = "Группа задачи обновлена.";
+  });
+  row.insertCell().append(label, group);
   row.insertCell().append(createPriorityBadge(task.priority));
 
   const deadline = row.insertCell();
@@ -237,9 +381,9 @@ function createPriorityBadge(priority) {
   return badge;
 }
 
-function focusTaskControl(index, selector) {
+function focusTaskControl(index, selector, fallback) {
   const nextRow = list.children[Math.min(index, list.children.length - 1)];
-  const target = nextRow?.querySelector(selector) ?? filters.find((button) =>
+  const target = nextRow?.querySelector(selector) ?? fallback ?? filters.find((button) =>
     button.dataset.filter === activeFilter
   );
   target.focus();
@@ -284,18 +428,20 @@ form.addEventListener("submit", (event) => {
     return;
   }
 
-  const id = globalThis.crypto?.randomUUID?.() ?? (Date.now() + "-" + Math.random());
+  const group = groupInput.value;
   tasks.unshift({
-    id, title, done: false,
+    id: createId(), title, group, done: false,
     priority: priorityInput.value,
     date: dateInput.value,
     time: timeInput.value,
   });
   if (date) selectedDate = date;
+  if (activeGroup !== "all") activeGroup = group;
   if (activeFilter === "done") activeFilter = "all";
   saveTasks();
   render();
   form.reset();
+  groupInput.value = activeGroup === "all" ? "" : activeGroup;
   clearInputError();
   input.focus();
   announcement.textContent = "Задача добавлена.";
@@ -357,28 +503,62 @@ function createCalendarDay(date, dayTasks, todayKey, selectedKey) {
   return cell;
 }
 
+function createAgendaRow(task, dayLabel) {
+  const row = document.createElement("li");
+  const time = document.createElement("time");
+  time.className = "agenda-time";
+  time.dateTime = task.time ? task.date + "T" + task.time : task.date;
+  time.textContent = task.time || "Без времени";
+  if (dayLabel) {
+    const day = document.createElement("span");
+    day.textContent = dayLabel;
+    time.prepend(day);
+  }
+
+  const details = document.createElement("div");
+  const title = document.createElement("span");
+  title.className = "agenda-task";
+  title.textContent = task.title;
+  if (task.done) {
+    title.classList.add("is-done");
+    const status = document.createElement("span");
+    status.className = "sr-only";
+    status.textContent = " (выполнено)";
+    title.append(status);
+  }
+  details.append(title);
+  if (task.group) {
+    const group = document.createElement("span");
+    group.className = "agenda-group";
+    group.textContent = groups.get(task.group);
+    details.append(group);
+  }
+
+  row.append(time, details, createPriorityBadge(task.priority));
+  return row;
+}
+
 function renderAgenda(dayTasks) {
   agendaTitle.textContent = displayDate(fullDayFormat.format(selectedDate));
   agendaEmpty.hidden = dayTasks.length > 0;
   agendaList.hidden = dayTasks.length === 0;
-  agendaList.replaceChildren(...dayTasks.map((task) => {
-    const row = document.createElement("li");
-    const time = document.createElement("span");
-    time.className = "agenda-time";
-    time.textContent = task.time || "Без времени";
-    const title = document.createElement("span");
-    title.className = "agenda-task";
-    title.textContent = task.title;
-    if (task.done) {
-      title.classList.add("is-done");
-      const status = document.createElement("span");
-      status.className = "sr-only";
-      status.textContent = " (выполнено)";
-      title.append(status);
+  agendaList.replaceChildren(...dayTasks.map((task) => createAgendaRow(task)));
+}
+
+function renderUpcoming(byDay, currentDate) {
+  const sunday = shiftDays(mondayOf(currentDate), 6);
+  upcomingPeriod.textContent = displayDate(weekFormat.formatRange(currentDate, sunday));
+  const rows = [];
+  for (let date = currentDate; date <= sunday; date = shiftDays(date, 1)) {
+    const entries = byDay.get(dateKey(date)) ?? [];
+    const label = displayDate(shortDayFormat.format(date));
+    for (const task of entries) {
+      if (!task.done) rows.push(createAgendaRow(task, label));
     }
-    row.append(time, title, createPriorityBadge(task.priority));
-    return row;
-  }));
+  }
+  upcomingEmpty.hidden = rows.length > 0;
+  upcomingList.hidden = rows.length === 0;
+  upcomingList.replaceChildren(...rows);
 }
 
 function renderCalendar() {
@@ -408,7 +588,8 @@ function renderCalendar() {
     entries.sort((a, b) => (a.time || "24:00").localeCompare(b.time || "24:00"));
   }
 
-  const todayKey = dateKey(today());
+  const currentDate = today();
+  const todayKey = dateKey(currentDate);
   const selectedKey = dateKey(selectedDate);
   const cells = [];
   for (let date = first; date <= last; date = shiftDays(date, 1)) {
@@ -417,6 +598,7 @@ function renderCalendar() {
   calendarDays.dataset.view = calendarView;
   calendarDays.replaceChildren(...cells);
   renderAgenda(byDay.get(selectedKey) ?? []);
+  renderUpcoming(byDay, currentDate);
 }
 
 for (const button of viewButtons) {
@@ -449,4 +631,6 @@ function render() {
   renderCalendar();
 }
 
+populateGroups(groupInput, "");
+renderGroupFilters();
 render();

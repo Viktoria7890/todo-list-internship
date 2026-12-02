@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Личный список задач с приоритетами и календарём на неделю и месяц.">
+  <meta name="description" content="Личный список задач с группами, приоритетами и календарём.">
   <meta name="theme-color" content="#f6f5f9">
   <title>Список задач</title>
-  <link rel="stylesheet" href="./styles.css?v=2">
-  <script src="./app.js?v=2" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=3">
+  <script src="./app.js?v=3" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -50,15 +50,42 @@
           <p id="agenda-empty">На этот день задач нет.</p>
           <ul id="agenda-list" class="agenda-list" hidden></ul>
         </section>
+        <section class="agenda upcoming" aria-labelledby="upcoming-title">
+          <div class="agenda-header">
+            <h3 id="upcoming-title">Предстоящие задачи на эту неделю</h3>
+            <span id="upcoming-period" class="upcoming-period"></span>
+          </div>
+          <p id="upcoming-empty">До конца недели предстоящих задач нет.</p>
+          <ul id="upcoming-list" class="agenda-list" hidden></ul>
+        </section>
       </section>
 
       <div class="layout">
         <section class="panel tasks" aria-labelledby="tasks-title">
           <h2 id="tasks-title">Задачи</h2>
+          <div class="group-bar">
+            <div id="group-filters" role="group" aria-label="Группы задач">
+              <button type="button" class="group-filter" aria-pressed="true">Все задачи</button>
+            </div>
+            <button type="button" id="new-group" aria-controls="group-form" aria-expanded="false">+ Новая группа</button>
+          </div>
+          <form id="group-form" class="group-form" hidden novalidate>
+            <div class="field">
+              <label for="group-name">Название группы</label>
+              <input id="group-name" type="text" maxlength="32" autocomplete="off" placeholder="Например, личное" aria-describedby="group-error" required>
+            </div>
+            <button type="submit" class="add">Создать</button>
+            <button type="button" id="cancel-group">Отмена</button>
+            <p id="group-error" class="input-error" role="status" hidden></p>
+          </form>
           <form id="task-form" novalidate>
             <div class="field title-field">
               <label for="task-input">Новая задача</label>
               <input id="task-input" name="task" type="text" placeholder="Например, отправить отчёт" maxlength="160" autocomplete="off" required aria-describedby="input-error">
+            </div>
+            <div class="field">
+              <label for="task-group">Группа</label>
+              <select id="task-group" name="group"><option value="">Без группы</option></select>
             </div>
             <div class="field">
               <label for="task-priority">Срочность</label>
