@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Личный список задач с сохранением в браузере.">
+  <meta name="theme-color" content="#f6f5f9">
+  <title>Список задач</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="wordmark"><span class="mark" aria-hidden="true"></span> Список задач</div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <h1 id="page-title">Мои задачи</h1>
+        <p>Записывайте дела и отмечайте выполненное.</p>
+        <div class="hero-decoration" aria-hidden="true"><i></i><i></i><i></i></div>
+      </section>
+
+      <div class="layout">
+        <section class="panel tasks" aria-labelledby="tasks-title">
+          <h2 id="tasks-title">Задачи</h2>
+          <form id="task-form" novalidate>
+            <label class="sr-only" for="task-input">Новая задача</label>
+            <input id="task-input" name="task" type="text" placeholder="Например, прочитать главу" maxlength="160" autocomplete="off" required aria-describedby="input-error">
+            <button type="submit" class="add"><span aria-hidden="true">+</span> Добавить</button>
+            <p class="input-error" id="input-error" hidden>Введите название задачи.</p>
+          </form>
+
+          <div class="filters" role="group" aria-label="Фильтр задач">
+            <button type="button" data-filter="all" aria-pressed="true">Все</button>
+            <button type="button" data-filter="active" aria-pressed="false">Активные</button>
+            <button type="button" data-filter="done" aria-pressed="false">Выполненные</button>
+          </div>
+
+          <ul id="task-list" class="list" aria-label="Задачи" hidden></ul>
+          <div id="empty" class="empty">
+            <span class="empty-icon" aria-hidden="true"></span>
+            <p id="empty-title">Задач пока нет</p>
+            <p id="empty-description">Добавьте первую задачу выше.</p>
+          </div>
+          <p id="announcement" class="sr-only" role="status"></p>
+        </section>
+
+        <aside class="panel progress-card" aria-labelledby="progress-title">
+          <h2 id="progress-title">Прогресс</h2>
+          <div class="progress-score"><strong id="percent">0%</strong><span>выполнено</span></div>
+          <progress id="progress" value="0" max="100" aria-label="Доля выполненных задач"></progress>
+          <dl>
+            <div><dt>Всего задач</dt><dd id="total">0</dd></div>
+            <div><dt>Осталось</dt><dd id="remaining">0</dd></div>
+          </dl>
+          <p class="storage-note" id="storage-note" role="status">Задачи сохраняются в этом браузере.</p>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
